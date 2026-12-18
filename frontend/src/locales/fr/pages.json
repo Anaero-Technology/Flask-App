@@ -236,7 +236,8 @@
     "recirculation_duration_required": "durée de recirculation",
     "test_name_placeholder": "ex., BMP_Test_Batch_1",
     "description_placeholder": "Détails facultatifs...",
-    "test_start_failed": "Impossible de démarrer le test"
+    "test_start_failed": "Impossible de démarrer le test",
+    "ec_sensor_required": "au moins un capteur électrochimique"
   },
   "database": {
     "title": "Base de Données",
@@ -608,7 +609,15 @@
     "open": "Ouverture",
     "vol": "Vol",
     "na": "S/O",
-    "sec": "sec"
+    "sec": "sec",
+    "ec_sensors": "Capteurs Électrochimiques",
+    "ec_manifold": "Troisième collecteur",
+    "ec_help": "Chaque capteur coché est lu à tour de rôle pendant la recirculation. Les autres restent isolés du gaz.",
+    "ec_manifold_off_help": "À activer si ce Chimera possède le troisième collecteur, pour choisir les capteurs électrochimiques à lire.",
+    "ec_none_selected": "Sélectionnez au moins un capteur ou désactivez le troisième collecteur.",
+    "ec_manifold_failed": "Impossible de modifier le troisième collecteur",
+    "ec_load_failed": "Impossible de lire les capteurs électrochimiques",
+    "ec_retry": "Réessayer"
   },
   "test_config": {
     "select_all": "Tout sélectionner",

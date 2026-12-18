@@ -2,6 +2,7 @@ from flask import Blueprint, request, jsonify, current_app
 from flask_sse import sse
 from flask_jwt_extended import jwt_required
 from datetime import datetime, timezone
+from chimera_handler import EC_SENSOR_NUMBERS
 from device_manager import DeviceManager
 from database.models import *
 from utils.auth import require_role, check_stream_token
@@ -1032,6 +1033,123 @@ def get_recirculation_info(device_id):
             return jsonify(info)
         else:
             return jsonify({"error": "Failed to get recirculation info"}), 500
+
+    finally:
+        db.session.close()
+
+
+@chimera_bp.route('/api/v1/chimera/<int:device_id>/ec_sensors', methods=['GET'])
+@jwt_required()
+def get_ec_sensors(device_id):
+    """Third manifold state and the connected electrochemical sensors."""
+    try:
+        # Get device from database
+        device = Device.query.get(device_id)
+        if not device or not device.connected:
+            return jsonify({"error": "Device not found or not connected"}), 404
+
+        # The third manifold is only used by recirculation, so chimera-max only
+        device_model = current_app.config.get('CHIMERA_DEVICE_MODEL', 'chimera')
+        if device_model != 'chimera-max':
+            return jsonify({"error": "The electrochemical manifold is only available for chimera-max devices"}), 400
+
+        # Get handler
+        handler = device_manager.get_chimera(device_id)
+        if not handler:
+            return jsonify({"error": "Device handler not found"}), 404
+
+        manifold_enabled = handler.get_ec_manifold()
+        if manifold_enabled is None:
+            return jsonify({"success": True, "supported": False})
+
+        success, service_sequence, message = handler.get_ec_service()
+        if success:
+            success, sensor_types, message = handler.get_sensor_info()
+        if not success:
+            return jsonify({"success": False, "supported": True, "message": message})
+
+        return jsonify({
+            "success": True,
+            "supported": True,
+            "manifold_enabled": manifold_enabled,
+            "service_sequence": service_sequence,
+            "sensors": [
+                {"sensor_number": num, "gas_name": sensor_types[num]}
+                for num in EC_SENSOR_NUMBERS if num in sensor_types
+            ]
+        })
+
+    finally:
+        db.session.close()
+
+
+@chimera_bp.route('/api/v1/chimera/<int:device_id>/ec_manifold', methods=['POST'])
+@jwt_required()
+@require_role(['admin', 'operator'])
+def set_ec_manifold(device_id):
+    """Enable or disable the third (electrochemical) manifold."""
+    try:
+        # Get device from database
+        device = Device.query.get(device_id)
+        if not device or not device.connected:
+            return jsonify({"error": "Device not found or not connected"}), 404
+
+        # The third manifold is only used by recirculation, so chimera-max only
+        device_model = current_app.config.get('CHIMERA_DEVICE_MODEL', 'chimera')
+        if device_model != 'chimera-max':
+            return jsonify({"error": "The electrochemical manifold is only available for chimera-max devices"}), 400
+
+        # Get handler
+        handler = device_manager.get_chimera(device_id)
+        if not handler:
+            return jsonify({"error": "Device handler not found"}), 404
+
+        enabled = (request.get_json() or {}).get('enabled')
+        if not isinstance(enabled, bool):
+            return jsonify({"error": "enabled must be true or false"}), 400
+
+        success, message = handler.set_ec_manifold(enabled)
+
+        return jsonify({
+            "success": success,
+            "message": message
+        })
+
+    finally:
+        db.session.close()
+
+
+@chimera_bp.route('/api/v1/chimera/<int:device_id>/ec_service', methods=['POST'])
+@jwt_required()
+@require_role(['admin', 'operator'])
+def set_ec_service(device_id):
+    """Set which electrochemical sensors (5-8) are in service."""
+    try:
+        # Get device from database
+        device = Device.query.get(device_id)
+        if not device or not device.connected:
+            return jsonify({"error": "Device not found or not connected"}), 404
+
+        # The third manifold is only used by recirculation, so chimera-max only
+        device_model = current_app.config.get('CHIMERA_DEVICE_MODEL', 'chimera')
+        if device_model != 'chimera-max':
+            return jsonify({"error": "The electrochemical manifold is only available for chimera-max devices"}), 400
+
+        # Get handler
+        handler = device_manager.get_chimera(device_id)
+        if not handler:
+            return jsonify({"error": "Device handler not found"}), 404
+
+        service_sequence = (request.get_json() or {}).get('service_sequence')
+        if not service_sequence:
+            return jsonify({"error": "service_sequence is required"}), 400
+
+        success, message = handler.set_ec_service(service_sequence)
+
+        return jsonify({
+            "success": success,
+            "message": message
+        })
 
     finally:
         db.session.close()

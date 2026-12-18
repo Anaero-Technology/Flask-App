@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
     FlaskConical,
     Play,
@@ -41,6 +41,8 @@ function TestForm() {
     const [channelSettings, setChannelSettings] = useState({});
     const [applyAllOpenTimeValue, setApplyAllOpenTimeValue] = useState(600);
     const [flushTime, setFlushTime] = useState(30); // Global flush time in seconds
+    // Electrochemical sensors in service per Chimera: { deviceId: '1010' } for sensors 5-8, null when the third manifold is off
+    const [ecServiceByDevice, setEcServiceByDevice] = useState({});
 
     useEffect(() => {
         try {
@@ -59,6 +61,7 @@ function TestForm() {
             if (parsed.channelSettings && typeof parsed.channelSettings === 'object') setChannelSettings(parsed.channelSettings);
             if (parsed.applyAllOpenTimeValue !== undefined) setApplyAllOpenTimeValue(parsed.applyAllOpenTimeValue);
             if (typeof parsed.flushTime === 'number') setFlushTime(parsed.flushTime);
+            if (parsed.ecServiceByDevice && typeof parsed.ecServiceByDevice === 'object') setEcServiceByDevice(parsed.ecServiceByDevice);
         } catch (error) {
             console.error('Failed to restore test form state:', error);
         } finally {
@@ -80,7 +83,8 @@ function TestForm() {
                 recirculationDurationSeconds,
                 channelSettings,
                 applyAllOpenTimeValue,
-                flushTime
+                flushTime,
+                ecServiceByDevice
             };
             sessionStorage.setItem(TEST_FORM_STORAGE_KEY, JSON.stringify(payload));
         } catch (error) {
@@ -98,7 +102,8 @@ function TestForm() {
         recirculationDurationSeconds,
         channelSettings,
         applyAllOpenTimeValue,
-        flushTime
+        flushTime,
+        ecServiceByDevice
     ]);
 
     const toggleServiceChannel = (index) => {
@@ -271,6 +276,14 @@ function TestForm() {
         return selected.some(d => ['chimera', 'chimera-max'].includes(d.device_type));
     };
 
+    const getSelectedChimeras = () => devices.filter(d =>
+        selectedDevices.includes(d.id) && ['chimera', 'chimera-max'].includes(d.device_type)
+    );
+
+    const handleEcServiceChange = useCallback((deviceId, sequence) => {
+        setEcServiceByDevice(prev => ({ ...prev, [deviceId]: sequence }));
+    }, []);
+
     // Helper to check if any BlackBox is selected
     const hasBlackBoxSelected = () => {
         const selected = devices.filter(d => selectedDevices.includes(d.id));
@@ -400,6 +413,10 @@ function TestForm() {
         if (recirculationMode === 'periodic' && recirculationDurationSeconds <= 0) {
             missing.push(tPages('test_form.recirculation_duration_required'));
         }
+        // The third manifold needs at least one sensor to read
+        if (recirculationMode !== 'off' && getSelectedChimeras().some(d => ecServiceByDevice[d.id] === '0000')) {
+            missing.push(tPages('test_form.ec_sensor_required'));
+        }
 
         return {
             isValid: missing.length === 0,
@@ -525,6 +542,7 @@ function TestForm() {
                         recirculation_delay_seconds: recirculationMode === 'periodic' ? recirculationDelaySeconds : null,
                         recirculation_duration_seconds: recirculationMode === 'periodic' ? recirculationDurationSeconds : null,
                         service_sequence: serviceSequence,
+                        ec_service_sequence: recirculationMode !== 'off' ? (ecServiceByDevice[chimeraDevice.id] ?? null) : null,
                         channel_settings: channelSettings
                     })
                 });
@@ -748,6 +766,9 @@ function TestForm() {
                         setApplyAllOpenTimeValue={setApplyAllOpenTimeValue}
                         hasBlackBoxSelected={hasBlackBoxSelected()}
                         hasRecirculationSupport={hasRecirculationSupported()}
+                        chimeraDevices={getSelectedChimeras()}
+                        ecServiceByDevice={ecServiceByDevice}
+                        onEcServiceChange={handleEcServiceChange}
                     />
                 )}
 

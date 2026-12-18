@@ -8,6 +8,7 @@ import {
     flexRender,
 } from '@tanstack/react-table';
 import { ChevronDown, ChevronRight, Edit2 } from 'lucide-react';
+import { formatEcService } from '../utils/ecSensors';
 import { useAuth } from '../components/AuthContext';
 import BlackBoxTestConfig from '../components/BlackBoxTestConfig';
 import { useTranslation } from 'react-i18next';
@@ -1078,6 +1079,12 @@ const Database = ({ onViewPlot, initialParams }) => {
                                     <span className="text-xs uppercase text-gray-400 block">{tPages('chimera_config.for_duration')}</span>
                                     <span>{getDisplayValue(chimeraConfig.chimera_config.recirculation_duration_seconds)} {tPages('chimera_config.sec')}</span>
                                 </div>
+                                {chimeraConfig.chimera_config.ec_service_sequence && (
+                                    <div>
+                                        <span className="text-xs uppercase text-gray-400 block">{tPages('chimera_config.ec_sensors')}</span>
+                                        <span>#{formatEcService(chimeraConfig.chimera_config.ec_service_sequence)}</span>
+                                    </div>
+                                )}
                             </div>
                         ) : (
                             <div className="text-sm text-gray-500 mb-3">{tPages('database.no_channels')}</div>

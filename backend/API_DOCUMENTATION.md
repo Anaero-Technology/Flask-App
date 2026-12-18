@@ -140,6 +140,9 @@
 - `POST /api/v1/chimera/<int:device_id>/recirculation/mode` - Set recirculation mode.
 - `POST /api/v1/chimera/<int:device_id>/recirculation/flag` - Set recirculation flag.
 - `GET /api/v1/chimera/<int:device_id>/recirculation/info` - Get recirculation status.
+- `GET /api/v1/chimera/<int:device_id>/ec_sensors` - Read third manifold state and connected electrochemical sensors (`supported` is false on firmware without it).
+- `POST /api/v1/chimera/<int:device_id>/ec_manifold` - Enable or disable the third manifold (`enabled`: true/false).
+- `POST /api/v1/chimera/<int:device_id>/ec_service` - Set which electrochemical sensors are in service (`service_sequence`: 4 digits for sensors 5-8, e.g. `1010`).
 - `POST /api/v1/chimera/<int:device_id>/name` - Set device name.
 - `POST /api/v1/chimera/<int:device_id>/send_command` - Send raw serial command.
 - `GET /api/v1/chimera/<int:device_id>/stream` - SSE stream for processed events.

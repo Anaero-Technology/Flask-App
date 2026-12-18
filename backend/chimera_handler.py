@@ -9,6 +9,11 @@ from utils import wifi_manager
 from utils.system_time import is_ntp_synced
 
 
+# Electrochemical sensors occupy sensor slots 5-8, in the same order as the
+# four digits of the firmware's EC service sequence.
+EC_SENSOR_NUMBERS = (5, 6, 7, 8)
+
+
 class ChimeraHandler(SerialHandler):
     def __init__(self, port: str):
         super().__init__()
@@ -240,6 +245,12 @@ class ChimeraHandler(SerialHandler):
                     with self.app.app_context():
                         from database.models import ChimeraRawData, db
 
+                        # The firmware still lists out-of-service EC sensors,
+                        # with a 0.00 placeholder. They were never exposed to
+                        # the gas, so don't store that as a measurement.
+                        not_measured = self._ec_sensors_out_of_service()
+                        sensor_data = [s for s in sensor_data if s["sensor_number"] not in not_measured]
+
                         for sensor in sensor_data:
                             raw_data = ChimeraRawData(
                                 test_id=self.test_id,
@@ -265,6 +276,21 @@ class ChimeraHandler(SerialHandler):
 
         except (ValueError, IndexError) as e:
             print(f"[CHIMERA RECIRCULATE] Failed to parse: {e} - Line: {line}")
+
+    def _ec_sensors_out_of_service(self) -> set:
+        """EC sensor numbers the running test left out of service.
+
+        Read from the test's configuration rather than the device: this runs
+        on the serial reader thread, which cannot wait for a command response.
+        Empty when the test does not use the third manifold.
+        """
+        from database.models import ChimeraConfiguration
+        config = ChimeraConfiguration.query.filter_by(
+            test_id=self.test_id, device_id=self.id
+        ).first()
+        if not config or not config.ec_service_sequence:
+            return set()
+        return {num for num, state in zip(EC_SENSOR_NUMBERS, config.ec_service_sequence) if state != '1'}
 
     def _handle_calibration(self, line: str):
         """Process automatic calibration messages and send SSE updates"""
@@ -305,6 +331,10 @@ class ChimeraHandler(SerialHandler):
         print(f"[CHIMERA VALVE] Handler triggered with line: {line}")
         try:
             parts = line.split()
+            # "valve N opened electrochemical" numbers an EC isolation valve
+            # on the third manifold, not a gas channel.
+            if parts[-1] == 'electrochemical':
+                return
             if len(parts) >= 3:
                 valve_num = int(parts[1])
                 state = parts[2]  # 'opened' or 'closed'
@@ -898,6 +928,91 @@ class ChimeraHandler(SerialHandler):
                 return True, info
 
         return False, {}
+
+    def get_ec_manifold(self) -> Optional[bool]:
+        """Whether the third (electrochemical) manifold is enabled.
+
+        Returns None if the firmware does not support it: firmware without
+        the command stays silent, hence the short timeout.
+        """
+        response = self.send_command("ecmanifoldget", timeout=2.0)
+        if response == "ecmanifold on":
+            return True
+        if response == "ecmanifold off":
+            return False
+        return None
+
+    def set_ec_manifold(self, enabled: bool) -> Tuple[bool, str]:
+        """Enable or disable the third (electrochemical) manifold"""
+        if self.is_logging:
+            return False, "Cannot change the electrochemical manifold while logging"
+
+        if enabled:
+            # Every EC sensor is out of service by default, and recirculating
+            # with the manifold on and none in service divides by zero in the
+            # firmware. Never enable it in that state.
+            success, sequence, message = self.get_ec_service()
+            if not success:
+                return False, message
+            if '1' not in sequence:
+                success, sensor_types, message = self.get_sensor_info()
+                if not success:
+                    return False, message
+                sequence = ''.join('1' if num in sensor_types else '0' for num in EC_SENSOR_NUMBERS)
+                if '1' not in sequence:
+                    return False, "No electrochemical sensors are connected"
+                success, message = self._send_ec_service(sequence)
+                if not success:
+                    return False, message
+
+        response = self.send_command(f"ecmanifoldset {'on' if enabled else 'off'}")
+
+        if response == "done ecmanifoldset":
+            return True, f"Electrochemical manifold {'enabled' if enabled else 'disabled'}"
+        elif response == "failed ecmanifoldset nosdcard":
+            return False, "SD card not working"
+        elif response is None:
+            return False, "Device did not respond (timeout)"
+        else:
+            return False, f"Unexpected response: {response}"
+
+    def get_ec_service(self) -> Tuple[bool, str, str]:
+        """Get which electrochemical sensors are in service, as 4 digits for sensors 5-8"""
+        response = self.send_command("ecserviceget", timeout=2.0)
+
+        if response and response.startswith("ecservice "):
+            sequence = response[10:].strip()
+            if len(sequence) == 4 and all(c in '01' for c in sequence):
+                return True, sequence, "Electrochemical service info retrieved successfully"
+
+        if response is None:
+            return False, "", "Device did not respond (its firmware may not support the third manifold)"
+        return False, "", f"Unexpected response: {response}"
+
+    def set_ec_service(self, sequence: str) -> Tuple[bool, str]:
+        """Set which electrochemical sensors are in service, as 4 digits for sensors 5-8"""
+        if not isinstance(sequence, str) or len(sequence) != 4 or not all(c in '01' for c in sequence):
+            return False, "Invalid electrochemical service sequence format"
+        if self.is_logging:
+            return False, "Cannot change electrochemical sensors while logging"
+        if '1' not in sequence and self.get_ec_manifold():
+            return False, "At least one electrochemical sensor must be in service while the manifold is enabled"
+        return self._send_ec_service(sequence)
+
+    def _send_ec_service(self, sequence: str) -> Tuple[bool, str]:
+        response = self.send_command(f"ecserviceset {sequence}")
+
+        if response == "done ecserviceset":
+            return True, "Electrochemical service states set successfully"
+        elif response in ("failed ecserviceset writefailed", "faield ecserviceset writefailed"):
+            # The second spelling is what the firmware actually sends
+            return False, "SD card not working"
+        elif response == "failed ecserviceset invaliddata":
+            return False, "Invalid data format"
+        elif response is None:
+            return False, "Device did not respond (its firmware may not support the third manifold)"
+        else:
+            return False, f"Unexpected response: {response}"
 
     def set_test_id(self, test_id):
         """Set the current test ID for database logging"""

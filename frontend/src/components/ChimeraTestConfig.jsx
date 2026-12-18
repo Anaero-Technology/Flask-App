@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Settings, Clock, RefreshCw, AlertCircle } from 'lucide-react';
+import EcManifoldConfig from './EcManifoldConfig';
 
 const sanitizeIntegerInput = (value) => {
     if (value === '' || value === null || value === undefined) return '';
@@ -111,7 +112,10 @@ function ChimeraTestConfig({
     applyAllOpenTimeValue,
     setApplyAllOpenTimeValue,
     hasBlackBoxSelected,
-    hasRecirculationSupport = true
+    hasRecirculationSupport = true,
+    chimeraDevices = [],
+    ecServiceByDevice = {},
+    onEcServiceChange
 }) {
     const { t: tPages } = useTranslation('pages');
     const [selectedChannels, setSelectedChannels] = useState([]);
@@ -326,6 +330,17 @@ function ChimeraTestConfig({
                         </div>
                     )}
                 </div>
+
+                {/* Electrochemical sensors are only read while recirculating */}
+                {hasRecirculationSupport && recirculationMode !== 'off' && chimeraDevices.map(device => (
+                    <EcManifoldConfig
+                        key={device.id}
+                        device={device}
+                        showDeviceName={chimeraDevices.length > 1}
+                        sequence={ecServiceByDevice[device.id]}
+                        onChange={onEcServiceChange}
+                    />
+                ))}
 
                 {/* Channels Grid */}
                 <div className="border rounded-lg border-gray-200 overflow-hidden">

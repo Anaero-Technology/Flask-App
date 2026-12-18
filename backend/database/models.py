@@ -218,6 +218,10 @@ class ChimeraConfiguration(db.Model):
    # Service sequence - which channels are in service (15 chars, '1' or '0')
    service_sequence = Column(String(15), nullable=False, default='111111111111111')
 
+   # Electrochemical sensors (5-8) in service on the third manifold (4 chars, '1' or '0').
+   # NULL when the test does not use the manifold.
+   ec_service_sequence = Column(String(4), nullable=True)
+
    __table_args__ = (
        db.UniqueConstraint('test_id', 'device_id', name='unique_test_chimera_device'),
    )

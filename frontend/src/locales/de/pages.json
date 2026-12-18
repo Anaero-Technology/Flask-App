@@ -236,7 +236,8 @@
     "recirculation_duration_required": "Rezirkulationsdauer",
     "test_name_placeholder": "z.B. BMP_Test_Batch_1",
     "description_placeholder": "Optionale Angaben...",
-    "test_start_failed": "Test konnte nicht gestartet werden"
+    "test_start_failed": "Test konnte nicht gestartet werden",
+    "ec_sensor_required": "mindestens ein elektrochemischer Sensor"
   },
   "database": {
     "title": "Datenbank",
@@ -608,7 +609,15 @@
     "open": "Öffnen",
     "vol": "Vol",
     "na": "K/A",
-    "sec": "Sek"
+    "sec": "Sek",
+    "ec_sensors": "Elektrochemische Sensoren",
+    "ec_manifold": "Dritter Verteiler",
+    "ec_help": "Jeder ausgewählte Sensor wird während der Umwälzung nacheinander gelesen. Die übrigen bleiben vom Gas getrennt.",
+    "ec_manifold_off_help": "Einschalten, wenn dieser Chimera den dritten Verteiler hat, um die zu lesenden elektrochemischen Sensoren auszuwählen.",
+    "ec_none_selected": "Mindestens einen Sensor auswählen oder den dritten Verteiler ausschalten.",
+    "ec_manifold_failed": "Der dritte Verteiler konnte nicht geändert werden",
+    "ec_load_failed": "Die elektrochemischen Sensoren konnten nicht gelesen werden",
+    "ec_retry": "Erneut versuchen"
   },
   "test_config": {
     "select_all": "Alle auswählen",

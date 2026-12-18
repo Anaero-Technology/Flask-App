@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from './AuthContext';
+import { formatEcService } from '../utils/ecSensors';
 
 const ChimeraConfigTooltip = ({ testId, activeTestName, currentChannel, isFlushing, deviceName }) => {
     const { authFetch } = useAuth();
@@ -134,6 +135,15 @@ const ChimeraConfigTooltip = ({ testId, activeTestName, currentChannel, isFlushi
                                         <span className="text-gray-600">{tPages('chimera_config.for_duration')}:</span>
                                         <span className="font-semibold text-gray-900">
                                             {formatTime(chimera.recirculation_duration_seconds)}
+                                        </span>
+                                    </div>
+                                )}
+
+                                {chimera.ec_service_sequence && (
+                                    <div className="flex justify-between">
+                                        <span className="text-gray-600">{tPages('chimera_config.ec_sensors')}:</span>
+                                        <span className="font-semibold text-gray-900">
+                                            #{formatEcService(chimera.ec_service_sequence)}
                                         </span>
                                     </div>
                                 )}

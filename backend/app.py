@@ -82,6 +82,8 @@ with app.app_context():
             chimera_config_columns = {column['name'] for column in inspector.get_columns('chimera_configurations')}
             if 'recirculation_duration_seconds' not in chimera_config_columns:
                 migration_statements.append("ALTER TABLE chimera_configurations ADD COLUMN recirculation_duration_seconds INTEGER")
+            if 'ec_service_sequence' not in chimera_config_columns:
+                migration_statements.append("ALTER TABLE chimera_configurations ADD COLUMN ec_service_sequence VARCHAR(4)")
 
         if migration_statements:
             with db.engine.begin() as connection:

@@ -6,6 +6,7 @@ from utils.auth import require_role, log_audit
 from device_manager import DeviceManager
 from werkzeug.utils import secure_filename
 import io
+import re
 import serial.tools.list_ports
 from utils.errors import internal_error
 from utils.system_time import is_ntp_synced
@@ -884,7 +885,8 @@ def get_chimera_configuration(test_id):
             "recirculation_mode": chimera_config.recirculation_mode,
             "recirculation_delay_seconds": chimera_config.recirculation_delay_seconds,
             "recirculation_duration_seconds": chimera_config.recirculation_duration_seconds,
-            "service_sequence": chimera_config.service_sequence
+            "service_sequence": chimera_config.service_sequence,
+            "ec_service_sequence": chimera_config.ec_service_sequence
         }
 
         # Get all channel configurations for this Chimera config
@@ -1020,6 +1022,34 @@ def get_blackbox_configuration(test_id, device_id):
     except Exception as e:
         return internal_error(e)
 
+def configure_ec_sensors(chimera_handler, chimera_config):
+    """Apply a test's electrochemical sensor selection before it starts.
+
+    Returns an error message, or None if the test can go ahead.
+    """
+    manifold_enabled = chimera_handler.get_ec_manifold()
+
+    if chimera_config.ec_service_sequence:
+        if not manifold_enabled:
+            # The device would ignore the selection, so don't start a test
+            # whose record says otherwise.
+            return "electrochemical sensors were selected but the third manifold is not enabled"
+        success, message = chimera_handler.set_ec_service(chimera_config.ec_service_sequence)
+        return None if success else message
+
+    if manifold_enabled:
+        # No selection was made but the device will use its stored one. Record
+        # it, and refuse an empty one: the firmware divides by zero on it.
+        success, sequence, message = chimera_handler.get_ec_service()
+        if not success:
+            return message
+        if '1' not in sequence:
+            return "the third manifold is enabled but no electrochemical sensors are in service"
+        chimera_config.ec_service_sequence = sequence
+
+    return None
+
+
 @devices_tests_bp.route("/api/v1/tests/<int:test_id>/start", methods=['POST'])
 @jwt_required()
 @require_role(['admin', 'operator', 'technician'])
@@ -1097,6 +1127,13 @@ def start_test(test_id):
                 if device_model == 'chimera-max':
                     # chimera-max can use configured recirculation settings
                     chimera_mode = mode_map.get(chimera_config.recirculation_mode, 0)
+
+                    # Electrochemical sensors are only read while recirculating
+                    if chimera_mode != 0:
+                        error = configure_ec_sensors(chimera_handler, chimera_config)
+                        if error:
+                            return jsonify({"error": f"Failed to configure electrochemical sensors on {chimera_device.name}: {error}"}), 500
+
                     chimera_handler.set_recirculate(chimera_mode)
 
                     # If periodic mode, also set the delay and run duration
@@ -1662,6 +1699,14 @@ def create_chimera_configuration(test_id):
         if recirculation_mode == 'periodic' and (not recirculation_duration_seconds or recirculation_duration_seconds <= 0):
             return jsonify({"error": "Periodic recirculation requires a run duration to be set"}), 400
 
+        # Electrochemical sensors are only read while recirculating
+        ec_service_sequence = data.get('ec_service_sequence') if recirculation_mode != 'off' else None
+        if ec_service_sequence is not None:
+            if not isinstance(ec_service_sequence, str) or not re.fullmatch(r'[01]{4}', ec_service_sequence):
+                return jsonify({"error": "ec_service_sequence must be 4 digits, each 0 or 1"}), 400
+            if '1' not in ec_service_sequence:
+                return jsonify({"error": "At least one electrochemical sensor must be in service"}), 400
+
         if existing:
             # Update existing
             existing.flush_time_seconds = data.get('flush_time_seconds', 30.0)
@@ -1669,6 +1714,7 @@ def create_chimera_configuration(test_id):
             existing.recirculation_delay_seconds = recirculation_delay_seconds
             existing.recirculation_duration_seconds = recirculation_duration_seconds
             existing.service_sequence = data.get('service_sequence', '111111111111111')
+            existing.ec_service_sequence = ec_service_sequence
             chimera_config = existing
         else:
             # Create new
@@ -1679,7 +1725,8 @@ def create_chimera_configuration(test_id):
                 recirculation_mode=recirculation_mode,
                 recirculation_delay_seconds=recirculation_delay_seconds,
                 recirculation_duration_seconds=recirculation_duration_seconds,
-                service_sequence=data.get('service_sequence', '111111111111111')
+                service_sequence=data.get('service_sequence', '111111111111111'),
+                ec_service_sequence=ec_service_sequence
             )
             db.session.add(chimera_config)
 
