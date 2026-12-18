@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Settings, Clock, RefreshCw, AlertCircle } from 'lucide-react';
-import EcManifoldConfig from './EcManifoldConfig';
+import EcSensorConfig from './EcSensorConfig';
 
 const sanitizeIntegerInput = (value) => {
     if (value === '' || value === null || value === undefined) return '';
@@ -333,7 +333,7 @@ function ChimeraTestConfig({
 
                 {/* Electrochemical sensors are only read while recirculating */}
                 {hasRecirculationSupport && recirculationMode !== 'off' && chimeraDevices.map(device => (
-                    <EcManifoldConfig
+                    <EcSensorConfig
                         key={device.id}
                         device={device}
                         showDeviceName={chimeraDevices.length > 1}

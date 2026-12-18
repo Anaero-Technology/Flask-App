@@ -236,8 +236,7 @@
     "recirculation_duration_required": "recirculation run duration",
     "test_name_placeholder": "e.g., BMP_Test_Batch_1",
     "description_placeholder": "Optional details...",
-    "test_start_failed": "Failed to start test",
-    "ec_sensor_required": "at least one electrochemical sensor"
+    "test_start_failed": "Failed to start test"
   },
   "database": {
     "title": "Database",
@@ -631,11 +630,8 @@
     "na": "N/A",
     "sec": "sec",
     "ec_sensors": "Electrochemical Sensors",
-    "ec_manifold": "Third manifold",
     "ec_help": "Each ticked sensor is read in turn during recirculation. The others stay isolated from the gas.",
-    "ec_manifold_off_help": "Turn on if this Chimera has the third manifold, to choose which electrochemical sensors are read.",
-    "ec_none_selected": "Select at least one sensor, or turn off the third manifold.",
-    "ec_manifold_failed": "Could not change the third manifold",
+    "ec_none_selected": "No electrochemical sensors will be read during this test.",
     "ec_load_failed": "Could not read the electrochemical sensors",
     "ec_retry": "Retry"
   },

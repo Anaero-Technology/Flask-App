@@ -2,20 +2,17 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TestTube } from 'lucide-react';
 import { useAuth } from './AuthContext';
-import { useToast } from './Toast';
 import { formatGasName } from '../utils/gasNames';
 import { EC_SENSOR_NUMBERS } from '../utils/ecSensors';
 
-// Third manifold on/off (saved on the device) and the electrochemical sensors
-// this test should read through it (saved with the test). Renders nothing on
-// firmware without the third manifold.
-function EcManifoldConfig({ device, showDeviceName, sequence, onChange }) {
-    const { authFetch, canPerform } = useAuth();
+// Which electrochemical sensors this test reads while recirculating. The
+// backend switches the third manifold to match when the test starts. Renders
+// nothing if the firmware cannot select sensors or none are connected.
+function EcSensorConfig({ device, showDeviceName, sequence, onChange }) {
+    const { authFetch } = useAuth();
     const { t: tPages } = useTranslation('pages');
-    const toast = useToast();
     const [state, setState] = useState(null);
     const [loadFailed, setLoadFailed] = useState(false);
-    const [saving, setSaving] = useState(false);
     const sequenceRef = useRef(sequence);
     sequenceRef.current = sequence;
 
@@ -27,7 +24,7 @@ function EcManifoldConfig({ device, showDeviceName, sequence, onChange }) {
 
             setLoadFailed(false);
             setState(data);
-            if (!data.supported || !data.manifold_enabled) {
+            if (!data.supported || data.sensors.length === 0) {
                 onChange(device.id, null);
                 return;
             }
@@ -35,8 +32,9 @@ function EcManifoldConfig({ device, showDeviceName, sequence, onChange }) {
             // dropping sensors that are no longer connected
             const connected = EC_SENSOR_NUMBERS.map(num => data.sensors.some(s => s.sensor_number === num));
             const keepConnected = (seq) => connected.map((isOn, idx) => (isOn && seq?.[idx] === '1' ? '1' : '0')).join('');
+            if (sequenceRef.current === '0000') return;
             const choices = [sequenceRef.current, data.service_sequence, '1111'].map(keepConnected);
-            onChange(device.id, choices.find(seq => seq.includes('1')) || '0000');
+            onChange(device.id, choices.find(seq => seq.includes('1')));
         } catch (error) {
             console.error('Error fetching electrochemical sensors:', error);
             setLoadFailed(true);
@@ -47,23 +45,6 @@ function EcManifoldConfig({ device, showDeviceName, sequence, onChange }) {
         load();
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [device.id]);
-
-    const toggleManifold = async (enabled) => {
-        setSaving(true);
-        try {
-            const response = await authFetch(`/api/v1/chimera/${device.id}/ec_manifold`, {
-                method: 'POST',
-                body: JSON.stringify({ enabled })
-            });
-            const data = await response.json();
-            if (!response.ok || !data.success) throw new Error(data.error || data.message);
-            await load();
-        } catch (error) {
-            toast.error(`${tPages('chimera_config.ec_manifold_failed')}: ${error.message}`);
-        } finally {
-            setSaving(false);
-        }
-    };
 
     const toggleSensor = (sensorNumber, enabled) => {
         const digits = (sequence || '0000').split('');
@@ -81,9 +62,9 @@ function EcManifoldConfig({ device, showDeviceName, sequence, onChange }) {
             </div>
         );
     }
-    if (!state?.supported) return null;
+    if (!state?.supported || state.sensors.length === 0) return null;
 
-    const noneSelected = state.manifold_enabled && !(sequence || '').includes('1');
+    const noneSelected = !(sequence || '').includes('1');
 
     return (
         <div className="bg-gray-50 px-3 py-2 rounded-lg border border-gray-200 text-sm space-y-2">
@@ -92,22 +73,11 @@ function EcManifoldConfig({ device, showDeviceName, sequence, onChange }) {
                     <TestTube size={14} />
                     <span>{tPages('chimera_config.ec_sensors')}{showDeviceName && ` (${device.name})`}</span>
                 </div>
-                <label className="flex items-center gap-2 cursor-pointer select-none text-xs text-gray-700">
-                    <input
-                        type="checkbox"
-                        checked={state.manifold_enabled}
-                        disabled={saving || !canPerform('manage_devices')}
-                        onChange={(e) => toggleManifold(e.target.checked)}
-                        className="w-3.5 h-3.5 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
-                    />
-                    <span>{tPages('chimera_config.ec_manifold')}</span>
-                </label>
-                {state.manifold_enabled && state.sensors.map(sensor => (
+                {state.sensors.map(sensor => (
                     <label key={sensor.sensor_number} className="flex items-center gap-2 cursor-pointer select-none text-xs text-gray-700">
                         <input
                             type="checkbox"
                             checked={sequence?.[EC_SENSOR_NUMBERS.indexOf(sensor.sensor_number)] === '1'}
-                            disabled={saving}
                             onChange={(e) => toggleSensor(sensor.sensor_number, e.target.checked)}
                             className="w-3.5 h-3.5 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
                         />
@@ -117,14 +87,10 @@ function EcManifoldConfig({ device, showDeviceName, sequence, onChange }) {
                 ))}
             </div>
             <p className={`text-xs ${noneSelected ? 'text-amber-600' : 'text-gray-500'}`}>
-                {noneSelected
-                    ? tPages('chimera_config.ec_none_selected')
-                    : state.manifold_enabled
-                        ? tPages('chimera_config.ec_help')
-                        : tPages('chimera_config.ec_manifold_off_help')}
+                {tPages(noneSelected ? 'chimera_config.ec_none_selected' : 'chimera_config.ec_help')}
             </p>
         </div>
     );
 }
 
-export default EcManifoldConfig;
+export default EcSensorConfig;

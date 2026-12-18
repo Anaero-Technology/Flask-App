@@ -186,39 +186,50 @@ def test_older_firmware(connect):
     assert saved_sequence(handler) is None
 
 
-def test_start_applies_selection(connect):
+@pytest.mark.parametrize("manifold", [False, True])
+def test_start_applies_selection_and_turns_manifold_on(connect, manifold):
     fake, handler, client = connect()
-    fake.manifold = True
+    fake.manifold = manifold
     assert save_config(client, handler, ec_service_sequence="0010").status_code == 201
     response = start(client, handler)
     assert response.status_code == 200, response.json
-    assert fake.ec_service == "0010"
+    assert (fake.manifold, fake.ec_service) == (True, "0010")
     config = client.get(f"/api/v1/tests/{handler.test_id}/chimera-configuration").json["chimera_config"]
     assert config["ec_service_sequence"] == "0010"
 
 
-def test_start_records_device_selection_when_none_sent(connect):
+def test_start_with_none_selected_turns_manifold_off(connect):
     fake, handler, client = connect()
-    fake.manifold, fake.ec_service = True, "1000"
+    fake.manifold, fake.ec_service = True, "1010"
+    assert save_config(client, handler, ec_service_sequence="0000").status_code == 201
+    assert start(client, handler).status_code == 200
+    assert not fake.manifold
+    assert saved_sequence(handler) == "0000"
+
+
+@pytest.mark.parametrize("manifold, service, recorded, manifold_after", [
+    (True, "1000", "1000", True),
+    (True, "0000", "0000", False),  # would divide by zero in the firmware
+    (False, "1000", "0000", False),
+])
+def test_start_records_device_state_when_none_sent(connect, manifold, service, recorded, manifold_after):
+    fake, handler, client = connect()
+    fake.manifold, fake.ec_service = manifold, service
     save_config(client, handler)
     assert start(client, handler).status_code == 200
-    assert saved_sequence(handler) == "1000"
+    assert (saved_sequence(handler), fake.manifold) == (recorded, manifold_after)
 
 
-def test_start_refuses_unsafe_or_ignored_selection(connect):
-    fake, handler, client = connect()
+def test_start_refuses_selection_on_older_firmware(connect):
+    fake, handler, client = connect(third_manifold=False)
     save_config(client, handler, ec_service_sequence="1000")
-    assert "not enabled" in start(client, handler).json["error"]
-
-    fake.manifold, fake.ec_service = True, "0000"
-    save_config(client, handler)
-    assert "no electrochemical sensors are in service" in start(client, handler).json["error"]
+    assert "does not support" in start(client, handler).json["error"]
     assert not [c for c in fake.received if c.startswith("startlogging")]
 
 
 def test_config_validation(connect):
     _, handler, client = connect()
-    for bad in ("0000", "10", 1010):
+    for bad in ("10", "10a0", 1010):
         assert save_config(client, handler, ec_service_sequence=bad).status_code == 400
     assert save_config(client, handler, recirculation_mode="off", ec_service_sequence="1000").status_code == 201
     assert saved_sequence(handler) is None
@@ -232,7 +243,7 @@ def test_ec_valve_messages_do_not_change_channel(connect):
     assert (handler.current_status, handler.current_channel) == ("reading", 9)
 
 
-@pytest.mark.parametrize("sequence, stored", [("1000", [1, 5]), (None, [1, 5, 7])])
+@pytest.mark.parametrize("sequence, stored", [("1000", [1, 5]), ("0000", [1]), (None, [1, 5, 7])])
 def test_unread_sensors_are_not_stored(connect, sequence, stored):
     _, handler, client = connect()
     save_config(client, handler, ec_service_sequence=sequence)

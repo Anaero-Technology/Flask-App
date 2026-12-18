@@ -143,7 +143,7 @@ const ChimeraConfigTooltip = ({ testId, activeTestName, currentChannel, isFlushi
                                     <div className="flex justify-between">
                                         <span className="text-gray-600">{tPages('chimera_config.ec_sensors')}:</span>
                                         <span className="font-semibold text-gray-900">
-                                            #{formatEcService(chimera.ec_service_sequence)}
+                                            {formatEcService(chimera.ec_service_sequence, tPages('chimera_config.off'))}
                                         </span>
                                     </div>
                                 )}

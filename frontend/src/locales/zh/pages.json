@@ -236,8 +236,7 @@
     "recirculation_duration_required": "循环运行时长",
     "test_name_placeholder": "例如：BMP_Test_Batch_1",
     "description_placeholder": "可选详情...",
-    "test_start_failed": "无法启动测试",
-    "ec_sensor_required": "至少一个电化学传感器"
+    "test_start_failed": "无法启动测试"
   },
   "database": {
     "title": "数据库",
@@ -631,11 +630,8 @@
     "na": "不适用",
     "sec": "秒",
     "ec_sensors": "电化学传感器",
-    "ec_manifold": "第三歧管",
     "ec_help": "循环期间依次读取每个已勾选的传感器，其余传感器与气体隔离。",
-    "ec_manifold_off_help": "如果此 Chimera 装有第三歧管，请启用以选择要读取的电化学传感器。",
-    "ec_none_selected": "请至少选择一个传感器，或关闭第三歧管。",
-    "ec_manifold_failed": "无法更改第三歧管",
+    "ec_none_selected": "本次测试期间不会读取任何电化学传感器。",
     "ec_load_failed": "无法读取电化学传感器",
     "ec_retry": "重试"
   },

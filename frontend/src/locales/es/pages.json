@@ -236,8 +236,7 @@
     "recirculation_duration_required": "duración de la recirculación",
     "test_name_placeholder": "ej., BMP_Test_Batch_1",
     "description_placeholder": "Detalles opcionales...",
-    "test_start_failed": "No se pudo iniciar la prueba",
-    "ec_sensor_required": "al menos un sensor electroquímico"
+    "test_start_failed": "No se pudo iniciar la prueba"
   },
   "database": {
     "title": "Base de Datos",
@@ -611,11 +610,8 @@
     "na": "N/A",
     "sec": "seg",
     "ec_sensors": "Sensores Electroquímicos",
-    "ec_manifold": "Tercer colector",
     "ec_help": "Cada sensor marcado se lee por turno durante la recirculación. Los demás permanecen aislados del gas.",
-    "ec_manifold_off_help": "Actívelo si este Chimera tiene el tercer colector, para elegir qué sensores electroquímicos se leen.",
-    "ec_none_selected": "Seleccione al menos un sensor o desactive el tercer colector.",
-    "ec_manifold_failed": "No se pudo cambiar el tercer colector",
+    "ec_none_selected": "No se leerá ningún sensor electroquímico durante esta prueba.",
     "ec_load_failed": "No se pudieron leer los sensores electroquímicos",
     "ec_retry": "Reintentar"
   },

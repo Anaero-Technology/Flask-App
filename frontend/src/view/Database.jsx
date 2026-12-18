@@ -1082,7 +1082,7 @@ const Database = ({ onViewPlot, initialParams }) => {
                                 {chimeraConfig.chimera_config.ec_service_sequence && (
                                     <div>
                                         <span className="text-xs uppercase text-gray-400 block">{tPages('chimera_config.ec_sensors')}</span>
-                                        <span>#{formatEcService(chimeraConfig.chimera_config.ec_service_sequence)}</span>
+                                        <span>{formatEcService(chimeraConfig.chimera_config.ec_service_sequence, tPages('chimera_config.off'))}</span>
                                     </div>
                                 )}
                             </div>

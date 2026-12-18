@@ -41,7 +41,7 @@ function TestForm() {
     const [channelSettings, setChannelSettings] = useState({});
     const [applyAllOpenTimeValue, setApplyAllOpenTimeValue] = useState(600);
     const [flushTime, setFlushTime] = useState(30); // Global flush time in seconds
-    // Electrochemical sensors in service per Chimera: { deviceId: '1010' } for sensors 5-8, null when the third manifold is off
+    // Electrochemical sensors in service per Chimera: { deviceId: '1010' } for sensors 5-8, null when the firmware cannot select them
     const [ecServiceByDevice, setEcServiceByDevice] = useState({});
 
     useEffect(() => {
@@ -412,10 +412,6 @@ function TestForm() {
         }
         if (recirculationMode === 'periodic' && recirculationDurationSeconds <= 0) {
             missing.push(tPages('test_form.recirculation_duration_required'));
-        }
-        // The third manifold needs at least one sensor to read
-        if (recirculationMode !== 'off' && getSelectedChimeras().some(d => ecServiceByDevice[d.id] === '0000')) {
-            missing.push(tPages('test_form.ec_sensor_required'));
         }
 
         return {

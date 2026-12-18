@@ -1025,29 +1025,35 @@ def get_blackbox_configuration(test_id, device_id):
 def configure_ec_sensors(chimera_handler, chimera_config):
     """Apply a test's electrochemical sensor selection before it starts.
 
-    Returns an error message, or None if the test can go ahead.
+    The third manifold is switched to match: on when any sensor is selected,
+    off when none is (the firmware then reads no electrochemical sensors, and
+    would divide by zero with it on). Returns an error message, or None if the
+    test can go ahead.
     """
     manifold_enabled = chimera_handler.get_ec_manifold()
+    sequence = chimera_config.ec_service_sequence
 
-    if chimera_config.ec_service_sequence:
-        if not manifold_enabled:
-            # The device would ignore the selection, so don't start a test
-            # whose record says otherwise.
-            return "electrochemical sensors were selected but the third manifold is not enabled"
-        success, message = chimera_handler.set_ec_service(chimera_config.ec_service_sequence)
-        return None if success else message
+    if manifold_enabled is None:
+        # Firmware without the third manifold reads every sensor
+        return "the Chimera's firmware does not support selecting them" if sequence else None
 
-    if manifold_enabled:
-        # No selection was made but the device will use its stored one. Record
-        # it, and refuse an empty one: the firmware divides by zero on it.
-        success, sequence, message = chimera_handler.get_ec_service()
-        if not success:
-            return message
-        if '1' not in sequence:
-            return "the third manifold is enabled but no electrochemical sensors are in service"
+    if sequence is None:
+        # Nothing was selected for this test, so it runs with what the device
+        # has stored. Record that with the test.
+        sequence = '0000'
+        if manifold_enabled:
+            success, sequence, message = chimera_handler.get_ec_service()
+            if not success:
+                return message
         chimera_config.ec_service_sequence = sequence
 
-    return None
+    if '1' in sequence:
+        success, message = chimera_handler.set_ec_service(sequence)
+        if not success:
+            return message
+
+    success, message = chimera_handler.set_ec_manifold('1' in sequence)
+    return None if success else message
 
 
 @devices_tests_bp.route("/api/v1/tests/<int:test_id>/start", methods=['POST'])
@@ -1704,8 +1710,6 @@ def create_chimera_configuration(test_id):
         if ec_service_sequence is not None:
             if not isinstance(ec_service_sequence, str) or not re.fullmatch(r'[01]{4}', ec_service_sequence):
                 return jsonify({"error": "ec_service_sequence must be 4 digits, each 0 or 1"}), 400
-            if '1' not in ec_service_sequence:
-                return jsonify({"error": "At least one electrochemical sensor must be in service"}), 400
 
         if existing:
             # Update existing

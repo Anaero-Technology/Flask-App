@@ -282,7 +282,7 @@ class ChimeraHandler(SerialHandler):
 
         Read from the test's configuration rather than the device: this runs
         on the serial reader thread, which cannot wait for a command response.
-        Empty when the test does not use the third manifold.
+        Empty when the test has no sensor selection.
         """
         from database.models import ChimeraConfiguration
         config = ChimeraConfiguration.query.filter_by(
