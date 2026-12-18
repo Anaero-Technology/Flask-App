@@ -286,6 +286,50 @@ def get_test_devices(test_id):
     finally:
         db.session.close()
 
+# Gases measured in ppm; keep in step with frontend/src/utils/gasUnits.js
+PPM_GASES = ('H2', 'NH3', 'H2S')
+
+
+def get_latest_trace_gases(device_ids):
+    """Latest and previous reading of each ppm gas, by (device, test, channel).
+
+    These sensors are only read during recirculation, so the newest analysis of
+    a channel usually doesn't include them.
+    """
+    from sqlalchemy import func
+
+    position = func.row_number().over(
+        partition_by=(ChimeraRawData.device_id, ChimeraRawData.test_id,
+                      ChimeraRawData.channel_number, ChimeraRawData.sensor_number),
+        order_by=(ChimeraRawData.timestamp.desc(), ChimeraRawData.id.desc())
+    ).label('position')
+    ranked = db.session.query(
+        ChimeraRawData.device_id, ChimeraRawData.test_id, ChimeraRawData.channel_number,
+        ChimeraRawData.sensor_number, ChimeraRawData.gas_name, ChimeraRawData.peak_value,
+        ChimeraRawData.timestamp, position
+    ).filter(
+        ChimeraRawData.device_id.in_(device_ids),
+        ChimeraRawData.gas_name.in_(PPM_GASES),
+        ChimeraRawData.peak_value.isnot(None)
+    ).subquery()
+
+    latest = {}
+    for row in db.session.query(ranked).filter(ranked.c.position <= 2).order_by(
+            ranked.c.sensor_number, ranked.c.position):
+        channel = latest.setdefault((row.device_id, row.test_id, row.channel_number), [])
+        if row.position == 1:
+            channel.append({
+                "gas": row.gas_name,
+                "sensor": row.sensor_number,
+                "peak": row.peak_value,
+                "timestamp": row.timestamp,
+                "previous": None
+            })
+        else:
+            channel[-1]["previous"] = row.peak_value
+    return latest
+
+
 @data_bp.route('/api/v1/events/recent', methods=['GET'])
 @jwt_required()
 def get_recent_events():
@@ -370,6 +414,7 @@ def get_recent_events():
                     "device_name": device_name,
                     "test_name": test_name,
                     "device_id": event.device_id,
+                    "test_id": event.test_id,
                     "gases": []
                 }
             
@@ -378,6 +423,8 @@ def get_recent_events():
                 "peak": event.peak_value,
                 "sensor": event.sensor_number
             })
+
+        trace_gases = get_latest_trace_gases({key[2] for key in gas_groups})
 
         # Add to events list (sorted by timestamp, limited to 20)
         for group_data in sorted(gas_groups.values(), key=lambda x: x["timestamp"], reverse=True)[:limit]:
@@ -389,7 +436,9 @@ def get_recent_events():
                 "channel": group_data["channel"],
                 "timestamp": group_data["timestamp"],
                 "details": {
-                    "gases": group_data["gases"]
+                    "gases": group_data["gases"],
+                    "trace_gases": trace_gases.get(
+                        (group_data["device_id"], group_data["test_id"], group_data["channel"]), [])
                 }
             })
 

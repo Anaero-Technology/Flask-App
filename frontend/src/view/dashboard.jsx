@@ -8,6 +8,7 @@ import { useAuth } from '../components/AuthContext';
 import { useTranslation } from 'react-i18next';
 import { useToast } from '../components/Toast';
 import { formatDate, formatTime } from '../utils/timeFormat';
+import { isPpmGas, gasUnit, formatGasNumber, formatGasValue } from '../utils/gasUnits';
 import { formatGasName } from '../utils/gasNames';
 import { PieChart, Pie, Cell, Tooltip } from 'recharts';
 
@@ -25,66 +26,53 @@ const GasTooltip = ({ active, payload }) => {
   return (
     <div className="rounded-lg border border-gray-200 bg-white px-2.5 py-1.5 text-xs shadow-sm">
       <span className="text-gray-600">{slice.name}</span>{' '}
-      <span className="font-semibold text-gray-900">{Number(slice.value).toFixed(2)}%</span>
+      <span className="font-semibold text-gray-900">{slice.payload.label}</span>
     </div>
   )
 }
 
-// Measures an element's box so the chart can be given explicit pixel
-// dimensions — percentage heights don't resolve reliably through the
-// absolute/flex chain this card sits in.
-function useBoxSize() {
-  const ref = useRef(null)
-  const [size, setSize] = useState({ width: 0, height: 0 })
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const update = () => {
-      const rect = el.getBoundingClientRect()
-      const next = { width: Math.round(rect.width), height: Math.round(rect.height) }
-      setSize(prev => (prev.width === next.width && prev.height === next.height) ? prev : next)
-    }
-    update()
-    const observer = new ResizeObserver(update)
-    observer.observe(el)
-    return () => observer.disconnect()
-  }, [])
-  return [ref, size]
-}
+const DONUT_SIZE = 128
 
-function GasCompositionCard({ event, title, otherLabel, timeLabel, cardRef, channelOptions, selectedChannelKey, onSelectChannel }) {
-  const [plotRef, plotSize] = useBoxSize()
+function GasCompositionCard({ event, title, otherLabel, traceLabel, formatReadingTime, channelOptions, selectedChannelKey, onSelectChannel }) {
   // Slice the user clicked; shown in the donut centre until clicked again
   const [focusSlice, setFocusSlice] = useState(null)
-  const gases = (event.details?.gases || []).filter(g => Number.isFinite(g?.peak))
-  if (gases.length === 0) return null
+  const readings = (event.details?.gases || []).filter(g => Number.isFinite(g?.peak))
+  // Only percentages are shares of the whole; ppm gases are listed below
+  const gases = readings.filter(g => !isPpmGas(g.gas))
+  // ppm gases are only read during recirculation, so the server sends their
+  // latest reading separately from this analysis
+  const traceGases = event.details?.trace_gases || []
+  if (gases.length === 0 && traceGases.length === 0) return null
 
   const slices = gases.map((g, i) => ({
     name: formatGasName(g.gas),
     value: Math.max(g.peak, 0),
+    label: formatGasValue(g.gas, Math.max(g.peak, 0), 1),
     color: GAS_SLOT_COLORS[i % GAS_SLOT_COLORS.length]
   }))
   // Sensor readings can sum slightly past 100%; the pie draws angles
   // proportional to the sum, so only the unmeasured balance needs guarding.
-  const measured = slices.reduce((sum, s) => sum + s.value, 0)
-  if (measured < 99.95) {
-    slices.push({ name: otherLabel, value: Math.max(0, 100 - measured), color: GAS_BALANCE_COLOR })
+  const balance = 100 - slices.reduce((sum, s) => sum + s.value, 0)
+  if (balance > 0.05) {
+    slices.push({ name: otherLabel, value: balance, label: `${balance.toFixed(1)}%`, color: GAS_BALANCE_COLOR })
   }
 
   // Methane is the headline number for an AD lab; fall back to the first gas.
   // A clicked slice takes over the centre readout while it exists.
   const headline = gases.find(g => /ch4|methane/i.test(g.gas)) || gases[0]
   const centerSlice = slices.find(s => s.name === focusSlice)
-    || slices.find(s => s.name === formatGasName(headline.gas))
-    || slices[0]
+    || slices.find(s => s.name === formatGasName(headline?.gas))
+
+  // They are normally all read in the same recirculation
+  const newestTrace = Math.max(...traceGases.map(g => g.timestamp))
 
   return (
-    <div ref={cardRef} className="mb-5 flex flex-col rounded-xl border border-gray-100 bg-white p-4 shadow-sm transition-all hover:shadow-md">
-      <div className="mb-1 flex items-baseline justify-between gap-2">
+    <div className="mb-5 rounded-xl border border-gray-100 bg-white p-4 shadow-sm transition-all hover:shadow-md">
+      <div className="flex items-baseline justify-between gap-2">
         <h3 className="text-sm font-bold text-gray-900">{title}</h3>
-        <span className="text-xs text-gray-400">{timeLabel}</span>
+        <span className="text-xs text-gray-400">{formatReadingTime(event.timestamp)}</span>
       </div>
-      <div className="mb-1 flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 items-center gap-2">
         <span className="truncate text-xs text-gray-500">{event.device_name}</span>
         <select
           value={selectedChannelKey}
@@ -96,18 +84,16 @@ function GasCompositionCard({ event, title, otherLabel, timeLabel, cardRef, chan
           ))}
         </select>
       </div>
-      <div ref={plotRef} className="relative min-h-44 flex-1">
-        {/* The chart is absolutely positioned and given explicit pixel
-            dimensions so it can never feed back into the measured box */}
-        {plotSize.width > 0 && plotSize.height > 0 && (
-          <div className="absolute inset-0">
-            <PieChart width={plotSize.width} height={plotSize.height}>
+      {gases.length > 0 && (
+        <div className="mt-2 flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
+          <div className="relative shrink-0" style={{ width: DONUT_SIZE, height: DONUT_SIZE }}>
+            <PieChart width={DONUT_SIZE} height={DONUT_SIZE}>
               <Pie
                 data={slices}
                 dataKey="value"
                 nameKey="name"
-                innerRadius="64%"
-                outerRadius="90%"
+                innerRadius="72%"
+                outerRadius="100%"
                 startAngle={90}
                 endAngle={-270}
                 stroke="#ffffff"
@@ -120,24 +106,46 @@ function GasCompositionCard({ event, title, otherLabel, timeLabel, cardRef, chan
               >
                 {slices.map((s) => <Cell key={s.name} fill={s.color} />)}
               </Pie>
-              <Tooltip content={<GasTooltip />} />
+              <Tooltip content={<GasTooltip />} wrapperStyle={{ zIndex: 10 }} />
             </PieChart>
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-xl font-bold leading-tight text-gray-900">{centerSlice.label}</span>
+              <span className="text-xs text-gray-500">{centerSlice.name}</span>
+            </div>
           </div>
-        )}
-        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-2xl font-bold text-gray-900">{centerSlice.value.toFixed(1)}%</span>
-          <span className="text-xs text-gray-500">{centerSlice.name}</span>
+          <div className="min-w-28 max-w-40 flex-1 space-y-1">
+            {slices.map((s) => (
+              <div key={s.name} className="flex items-center gap-1.5 text-xs">
+                <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: s.color }} />
+                <span className="flex-1 text-gray-600">{s.name}</span>
+                <span className="font-semibold tabular-nums text-gray-900">{s.label}</span>
+              </div>
+            ))}
+          </div>
         </div>
-      </div>
-      <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
-        {slices.map((s) => (
-          <div key={s.name} className="flex items-center gap-1.5 text-xs">
-            <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: s.color }} />
-            <span className="text-gray-600">{s.name}</span>
-            <span className="font-semibold text-gray-900">{s.value.toFixed(1)}%</span>
+      )}
+      {traceGases.length > 0 && (
+        <div className="mt-3 border-t border-gray-100 pt-2">
+          <div className="flex items-baseline justify-between gap-2 text-xs">
+            <span className="text-gray-500">{traceLabel}</span>
+            <span className="text-gray-400">{formatReadingTime(newestTrace)}</span>
           </div>
-        ))}
-      </div>
+          <div className="mt-0.5 flex flex-wrap gap-x-5 gap-y-0.5">
+            {traceGases.map((g) => {
+              const change = g.previous === null ? 0 : formatGasNumber(g.gas, g.peak) - formatGasNumber(g.gas, g.previous)
+              return (
+                <div key={g.sensor} className="flex items-baseline gap-1 text-xs">
+                  <span className="text-gray-600">{formatGasName(g.gas)}</span>
+                  <span className="text-sm font-semibold tabular-nums text-gray-900">{formatGasNumber(g.gas, g.peak)}</span>
+                  <span className="text-gray-500">{gasUnit(g.gas)}</span>
+                  {change !== 0 && <span className="tabular-nums text-gray-400">{change > 0 ? '▲' : '▼'}{formatGasNumber(g.gas, Math.abs(change))}</span>}
+                  {g.timestamp !== newestTrace && <span className="text-gray-400">({formatReadingTime(g.timestamp)})</span>}
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -151,7 +159,13 @@ const buildGasChannelMap = (events, base = {}) => {
   for (const e of events || []) {
     if (e?.type !== 'gas_analysis' || !e.details?.gases?.length) continue
     const key = String(e.channel)
-    if (!next[key] || (e.timestamp || 0) >= (next[key].timestamp || 0)) next[key] = e
+    const prev = next[key]
+    if (prev && (e.timestamp || 0) < (prev.timestamp || 0)) continue
+    // Live events don't carry the ppm readings: keep showing the last ones
+    // until the next poll brings them
+    next[key] = !e.details.trace_gases && prev?.device_name === e.device_name
+      ? { ...e, details: { ...e.details, trace_gases: prev.details.trace_gases } }
+      : e
   }
   return next
 }
@@ -541,34 +555,6 @@ function Dashboard({ onViewPlot }) {
     }
   }, [])
 
-  const firstDeviceCardRef = useRef(null)
-  const gasCardRef = useRef(null)
-
-  // Match the gas card's bottom edge to the first device card's bottom so
-  // the two columns line up. Only when the columns sit side by side (lg+),
-  // and never squashed below a usable donut size.
-  useEffect(() => {
-    const align = () => {
-      const gasEl = gasCardRef.current
-      if (!gasEl) return
-      const cardEl = firstDeviceCardRef.current
-      if (!cardEl || window.innerWidth < 1024) {
-        gasEl.style.height = ''
-        return
-      }
-      const target = cardEl.getBoundingClientRect().bottom - gasEl.getBoundingClientRect().top
-      gasEl.style.height = target > 300 ? `${target}px` : ''
-    }
-    align()
-    const observer = new ResizeObserver(align)
-    if (firstDeviceCardRef.current) observer.observe(firstDeviceCardRef.current)
-    window.addEventListener('resize', align)
-    return () => {
-      observer.disconnect()
-      window.removeEventListener('resize', align)
-    }
-  })
-
   // A manual channel pick only lasts until the next fresh reading: when a
   // strictly newer gas analysis arrives (via SSE or the poll), snap the
   // selector back to auto-following the latest channel
@@ -613,7 +599,6 @@ function Dashboard({ onViewPlot }) {
   // an Active Devices card when that section renders, else the first
   // Available Devices card
   const hasAssignedDevices = devices?.some(d => d.active_test_id) || false;
-  const hasActiveDeviceCards = hasAssignedDevices;
   const filesLocalePrefix = getFilesLocalePrefix();
   const normalizedMemoryInfo = normalizeMemoryInfo(deviceMemoryInfo)
   const hasValidMemoryInfo = Boolean(
@@ -774,7 +759,7 @@ function Dashboard({ onViewPlot }) {
                 {devices
                   .filter(d => d.active_test_id)
                   .map((device, index) => (
-                    <div key={device.id || index} ref={index === 0 ? firstDeviceCardRef : null}>
+                    <div key={device.id || index}>
                     <DeviceCard
                       deviceId={device.id}
                       deviceType={device.device_type}
@@ -811,7 +796,7 @@ function Dashboard({ onViewPlot }) {
             {unassignedDevices.length > 0 ? (
               <div className="grid grid-cols-1 gap-4">
                 {unassignedDevices.map((device, index) => (
-                  <div key={device.id || index} ref={!hasActiveDeviceCards && index === 0 ? firstDeviceCardRef : null}>
+                  <div key={device.id || index}>
                   <DeviceCard
                     deviceId={device.id}
                     deviceType={device.device_type}
@@ -851,8 +836,8 @@ function Dashboard({ onViewPlot }) {
                 event={latestGasEvent}
                 title={tPages('dashboard.gas_composition_title')}
                 otherLabel={tPages('dashboard.gas_other')}
-                timeLabel={formatTime(latestGasEvent.timestamp, user?.time_display)}
-                cardRef={gasCardRef}
+                traceLabel={tPages('dashboard.gas_trace')}
+                formatReadingTime={(timestamp) => formatTime(timestamp, user?.time_display)}
                 channelOptions={gasChannelOptions}
                 selectedChannelKey={activeGasKey}
                 onSelectChannel={setSelectedGasChannel}
@@ -891,7 +876,7 @@ function Dashboard({ onViewPlot }) {
                         <div className="flex flex-wrap gap-2">
                           {event.details.gases?.map((gas, idx) => (
                             <span key={idx} className="text-xs">
-                              {formatGasName(gas.gas)}: {gas.peak.toFixed(2)}
+                              {formatGasName(gas.gas)}: {formatGasValue(gas.gas, gas.peak)}
                             </span>
                           ))}
                         </div>

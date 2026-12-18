@@ -11,6 +11,7 @@ import Plotly from 'react-plotly.js';
 import { useToast } from '../components/Toast';
 import { Settings, X, Maximize2, Minimize2, Info, AlertTriangle, Eye, EyeOff, Trash2 } from 'lucide-react';
 import { useAuth } from '../components/AuthContext';
+import { isPpmGas, formatGasValue } from '../utils/gasUnits';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from '../components/ThemeContext';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -656,12 +657,6 @@ function Plot({ initialParams, onNavigate }) {
         initialState: { pagination: { pageSize: 10 } },
     });
 
-    // Check if a gas uses ppm units
-    const isPpmGas = (gasName) => {
-        if (!gasName) return false;
-        return gasName === 'H2' || gasName === 'CO' || gasName.includes('H2S') || gasName.includes('NH3');
-    };
-
     // Set default selected gas and channel when data loads
     useEffect(() => {
         const device = devices.find(d => d.id === selectedDeviceId);
@@ -720,7 +715,7 @@ function Plot({ initialParams, onNavigate }) {
                             outlierTrace.x.push(getXValue(d));
                             outlierTrace.y.push(d.peak_value);
                             outlierTrace.text.push(
-                                `[Outlier] Channel: ${d.channel_number}<br>Gas: ${d.gas_name}<br>Value: ${d.peak_value?.toFixed(2) || 'N/A'}<br>Time: ${formatDateTime(d.timestamp, timeDisplay)}`
+                                `[Outlier] Channel: ${d.channel_number}<br>Gas: ${d.gas_name}<br>Value: ${formatGasValue(d.gas_name, d.peak_value)}<br>Time: ${formatDateTime(d.timestamp, timeDisplay)}`
                             );
                             outlierTrace.customdata.push(d);
                         }
@@ -738,9 +733,8 @@ function Plot({ initialParams, onNavigate }) {
                     }
                     groups[d.gas_name].x.push(getXValue(d));
                     groups[d.gas_name].y.push(d.peak_value);
-                    const peakValue = typeof d.peak_value === 'number' ? d.peak_value.toFixed(2) : 'N/A';
                     groups[d.gas_name].text.push(
-                        `Channel: ${d.channel_number}<br>Gas: ${d.gas_name}<br>Value: ${peakValue}<br>Time: ${formatDateTime(d.timestamp, timeDisplay)}`
+                        `Channel: ${d.channel_number}<br>Gas: ${d.gas_name}<br>Value: ${formatGasValue(d.gas_name, d.peak_value)}<br>Time: ${formatDateTime(d.timestamp, timeDisplay)}`
                     );
                     groups[d.gas_name].customdata.push(d);
                 });
@@ -757,7 +751,7 @@ function Plot({ initialParams, onNavigate }) {
                             outlierTrace.x.push(getXValue(d));
                             outlierTrace.y.push(d.peak_value);
                             outlierTrace.text.push(
-                                `[Outlier] Channel: ${d.channel_number}<br>Gas: ${d.gas_name}<br>Value: ${d.peak_value?.toFixed(2) || 'N/A'}<br>Time: ${formatDateTime(d.timestamp, timeDisplay)}`
+                                `[Outlier] Channel: ${d.channel_number}<br>Gas: ${d.gas_name}<br>Value: ${formatGasValue(d.gas_name, d.peak_value)}<br>Time: ${formatDateTime(d.timestamp, timeDisplay)}`
                             );
                             outlierTrace.customdata.push(d);
                         }
@@ -775,9 +769,8 @@ function Plot({ initialParams, onNavigate }) {
                     }
                     groups[d.channel_number].x.push(getXValue(d));
                     groups[d.channel_number].y.push(d.peak_value);
-                    const peakValue = typeof d.peak_value === 'number' ? d.peak_value.toFixed(2) : 'N/A';
                     groups[d.channel_number].text.push(
-                        `Channel: ${d.channel_number}<br>Gas: ${d.gas_name}<br>Value: ${peakValue}<br>Time: ${formatDateTime(d.timestamp, timeDisplay)}`
+                        `Channel: ${d.channel_number}<br>Gas: ${d.gas_name}<br>Value: ${formatGasValue(d.gas_name, d.peak_value)}<br>Time: ${formatDateTime(d.timestamp, timeDisplay)}`
                     );
                     groups[d.channel_number].customdata.push(d);
                 });
@@ -974,7 +967,7 @@ function Plot({ initialParams, onNavigate }) {
             let isPPM = false;
 
             if (groupingMode === 'gas') {
-                if (selectedGas && (selectedGas.includes('NH3') || selectedGas.includes('H2S') || selectedGas === 'H2' || selectedGas === 'CO' || selectedGas.toLowerCase().includes('ppm'))) {
+                if (isPpmGas(selectedGas)) {
                     unit = tPages('plot.concentration_ppm');
                     isPPM = true;
                 }
@@ -1001,8 +994,9 @@ function Plot({ initialParams, onNavigate }) {
                 rangemode: 'nonnegative'
             };
 
-            // If grouping by gas and it's a percentage gas (not PPM), enforce 0-100 range
-            if (groupingMode === 'gas' && !isPPM) {
+            // If grouping by gas and it's a percentage gas (not PPM), enforce 0-100 range.
+            // CO stays well under 1%, so it would be a flat line on that scale.
+            if (groupingMode === 'gas' && !isPPM && selectedGas !== 'CO') {
                 layout.yaxis.range = [0, 100];
             }
         } else {

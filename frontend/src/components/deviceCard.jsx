@@ -8,6 +8,7 @@ import PlcConfigTooltip from './PlcConfigTooltip';
 import { useCalibration } from './ChimeraContext';
 import { useAuth } from './AuthContext';
 import { formatGasName } from '../utils/gasNames';
+import { gasUnit } from '../utils/gasUnits';
 import { useTheme } from './ThemeContext';
 
 function DeviceCard(props) {
@@ -572,8 +573,7 @@ function DeviceCard(props) {
                                                 <span className="text-sm text-gray-500">
                                                     {(() => {
                                                         const sensor = availableSensors.find(s => s.sensor_number === parseInt(calibrationSensor));
-                                                        const gasName = sensor?.gas_name?.toUpperCase() || '';
-                                                        return ['H2S', 'H2', 'CO', 'NH3'].includes(gasName) ? 'ppm' : '%';
+                                                        return gasUnit(sensor?.gas_name);
                                                     })()}
                                                 </span>
                                             </div>
